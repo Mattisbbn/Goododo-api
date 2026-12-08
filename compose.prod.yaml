@@ -28,6 +28,7 @@ services:
       APP_DEBUG: "false"
       APP_KEY: ${APP_KEY:?}
       APP_URL: ${APP_URL:?}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
       LOG_CHANNEL: stderr
       LOG_LEVEL: info
       DB_CONNECTION: pgsql
@@ -37,6 +38,18 @@ services:
       DB_USERNAME: ${DB_USERNAME:-laravel}
       DB_PASSWORD: ${DB_PASSWORD:?}
       SESSION_SECURE_COOKIE: "true"
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
+      MAIL_MAILER: ${MAIL_MAILER:-log}
+      MAIL_SCHEME: ${MAIL_SCHEME:-smtp}
+      MAIL_HOST: ${MAIL_HOST:-127.0.0.1}
+      MAIL_PORT: "${MAIL_PORT:-587}"
+      MAIL_TIMEOUT: "${MAIL_TIMEOUT:-10}"
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-hello@example.com}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Goododo}
     depends_on:
       db:
         condition: service_healthy
