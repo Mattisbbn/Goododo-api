@@ -1,14 +1,21 @@
 import { StatusBar } from 'expo-status-bar';
-import { router } from 'expo-router';
+import { Link, Redirect, router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Button, StyleSheet, Text, useColorScheme } from 'react-native';
+import { ActivityIndicator, Button, Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useOnboarding } from '@/features/onboarding/onboarding-context';
 import { checkApiHealth } from '../lib/api';
 import { useAuth } from '../lib/auth';
 
-export default function HomeScreen() {
+export default function HomeRoute() {
+  const { completed } = useOnboarding();
+  return completed ? <HomeScreen /> : <Redirect href="/onboarding/welcome" />;
+}
+
+function HomeScreen() {
   const isDark = useColorScheme() === 'dark';
+  const iconColor = isDark ? '#ffffff' : '#111111';
   const [apiStatus, setApiStatus] = useState('Connexion à l’API…');
   const [apiError, setApiError] = useState(false);
   const [healthAttempt, setHealthAttempt] = useState(0);
@@ -45,29 +52,42 @@ export default function HomeScreen() {
   return (
     <SafeAreaView style={[styles.page, isDark && styles.darkPage]}>
       <StatusBar style="auto" />
-      <Text accessibilityRole="header" style={[styles.title, isDark && styles.darkText]}>
-        Goododo
-      </Text>
-      <Text accessibilityLiveRegion="polite" style={[styles.status, isDark && styles.darkText]}>
-        {apiStatus}
-      </Text>
-      {apiError && (
-        <Button
-          title="Retester l’API"
-          onPress={() => {
-            setApiStatus('Connexion à l’API…');
-            setApiError(false);
-            setHealthAttempt((attempt) => attempt + 1);
-          }}
-        />
-      )}
-      {restoring && <ActivityIndicator accessibilityLabel="Restauration de la session" />}
-      {restoreError && <Text accessibilityRole="alert">{restoreError}</Text>}
-      {restoreError && <Button title="Réessayer" onPress={retryRestore} disabled={busy} />}
-      {user && <Text style={[styles.status, isDark && styles.darkText]}>{user.email}</Text>}
-      <Button title={user ? 'Compte' : 'Connexion'} onPress={() => router.push('/auth')} />
-      {user && <Button title="Déconnexion" onPress={() => void signOut()} disabled={busy} />}
-      {logoutError && <Text accessibilityRole="alert">{logoutError}</Text>}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Mon profil"
+        onPress={() => router.navigate('/profile')}
+        style={styles.profileButton}>
+        <View style={[styles.profileHead, { borderColor: iconColor }]} />
+        <View style={[styles.profileBody, { borderColor: iconColor }]} />
+      </Pressable>
+      <View style={styles.home}>
+        <Text accessibilityRole="header" style={[styles.title, isDark && styles.darkText]}>
+          Goododo
+        </Text>
+        <Text accessibilityLiveRegion="polite" style={[styles.status, isDark && styles.darkText]}>
+          {apiStatus}
+        </Text>
+        {apiError && (
+          <Button
+            title="Retester l’API"
+            onPress={() => {
+              setApiStatus('Connexion à l’API…');
+              setApiError(false);
+              setHealthAttempt((attempt) => attempt + 1);
+            }}
+          />
+        )}
+        {restoring && <ActivityIndicator accessibilityLabel="Restauration de la session" />}
+        {restoreError && <Text accessibilityRole="alert">{restoreError}</Text>}
+        {restoreError && <Button title="Réessayer" onPress={retryRestore} disabled={busy} />}
+        {user && <Text style={[styles.status, isDark && styles.darkText]}>{user.email}</Text>}
+        <Button title={user ? 'Compte' : 'Connexion'} onPress={() => router.push('/auth')} />
+        {user && <Button title="Déconnexion" onPress={() => void signOut()} disabled={busy} />}
+        {logoutError && <Text accessibilityRole="alert">{logoutError}</Text>}
+        {__DEV__ && <Link href="/sleep-acoustics" style={[styles.status, isDark && styles.darkText]}>
+          Test acoustique du sommeil
+        </Link>}
+      </View>
     </SafeAreaView>
   );
 }
@@ -75,11 +95,13 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   page: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
     paddingHorizontal: 24,
     backgroundColor: '#ffffff',
   },
+  home: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  profileButton: { width: 44, height: 44, alignSelf: 'flex-end', alignItems: 'center', justifyContent: 'center', gap: 2 },
+  profileHead: { width: 9, height: 9, borderRadius: 5, borderWidth: 1.5 },
+  profileBody: { width: 17, height: 9, borderTopLeftRadius: 8, borderTopRightRadius: 8, borderWidth: 1.5 },
   darkPage: {
     backgroundColor: '#111111',
   },
