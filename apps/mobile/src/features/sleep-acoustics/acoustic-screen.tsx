@@ -1,121 +1,137 @@
-import { Link } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import { useMemo } from 'react';
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { Alert, Linking, StyleSheet, View } from 'react-native';
+
+import { Art, type ArtName } from '@/features/design/art';
+import { Action, Copy, Heading, Panel, Screen, layout } from '@/features/design/components';
+import { radius, spacing, useDesign } from '@/features/design/theme';
+import { useOnboarding } from '@/features/onboarding/onboarding-context';
 
 import { acousticsAvailable } from './acoustics-native';
-import { palette, timecode, type Palette } from './presentation';
-import { Control, Timeline } from './timeline';
+import { palette, recordingDate, recordingHours, timecode } from './presentation';
+import { Timeline } from './timeline';
 import { useAcousticSession } from './use-acoustic-session';
 
-const phaseLabels = {
-  idle: 'Inactif',
-  starting: 'Démarrage',
-  recording: 'En cours',
-  stopping: 'Finalisation',
-};
-
-const permissionLabels = {
-  unknown: 'À autoriser',
-  granted: 'Autorisé',
-  denied: 'Refusé',
-  blocked: 'Bloqué dans les réglages',
-};
-
+const kicker = 'ANALYSE DU SOMMEIL';
+const clock = new Intl.DateTimeFormat('fr-FR', { hour: 'numeric', minute: '2-digit' });
 const stopLabels = {
   stopped: '',
-  interrupted: 'Capture interrompue par le système. La partie enregistrée est disponible.',
+  interrupted: 'L’enregistrement a été interrompu. La partie enregistrée est disponible.',
   limit: 'Limite de 24 h atteinte.',
-  error: 'Capture arrêtée sur erreur.',
+  error: 'L’enregistrement s’est arrêté sur une erreur.',
 };
 
-export function AcousticScreen() {
-  const dark = useColorScheme() === 'dark';
-  const colors = useMemo(() => palette(dark), [dark]);
-  return <SafeAreaView style={[styles.page, { backgroundColor: colors.page }]}>
-    <StatusBar style={dark ? 'light' : 'dark'} />
-    <ScrollView contentContainerStyle={styles.content}>
-      <View style={styles.navigation}>
-        <Link href="/" style={[styles.back, { color: colors.accent }]}>‹ Goododo</Link>
-      </View>
-      <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>Analyse acoustique</Text>
-      {!__DEV__ || !acousticsAvailable
-        ? <Text style={{ color: colors.muted }}>Cette page requiert un dev build Goododo iOS ou Android reconstruit avec le module acoustique.</Text>
-        : <AcousticSession colors={colors} />}
-    </ScrollView>
-  </SafeAreaView>;
+export function AcousticScreen({ sessionId }: { sessionId?: string }) {
+  if (!acousticsAvailable) return <Screen onBack={() => router.dismissTo(sessionId ? '/sleep-history' : '/')}
+    footer={<Action label="Plus tard" variant="text" onPress={() => router.dismissTo('/')} />}>
+    <Heading kicker={kicker} title={sessionId ? 'Ta nuit en sons' : 'On écoute ta nuit ?'}
+      description="L’enregistrement audio est disponible dans un build Goododo Android ou iOS." />
+  </Screen>;
+  return <AcousticSession key={sessionId ?? 'capture'} sessionId={sessionId} />;
 }
 
-function AcousticSession({ colors }: { colors: Palette }) {
-  const { status, summary, permission, error, busy, ready, toggleCapture, play, stopPlayback, exportSummary, remove } =
-    useAcousticSession();
-  const recording = status.phase === 'recording';
+function AcousticSession({ sessionId }: { sessionId?: string }) {
+  const { colors, light } = useDesign();
+  const { consent } = useOnboarding();
+  const { status, summary, permission, startedAt, error, busy, ready, toggleCapture, play, stopPlayback, exportSummary, remove } =
+    useAcousticSession(sessionId);
+  const [previousId, setPreviousId] = useState<string | null | undefined>();
+  const result = summary && (sessionId || (previousId !== undefined && summary.id !== previousId)) ? summary : null;
   const waiting = !ready || status.phase === 'starting' || status.phase === 'stopping';
-  const duration = status.live?.duration ?? summary?.duration ?? 0;
-  const hasAudio = summary != null && summary.duration > 0;
+  const back = () => router.dismissTo(sessionId ? '/sleep-history' : '/');
 
   function confirmRemoval() {
-    Alert.alert('Supprimer la session ?', 'La capture et les mesures locales seront supprimées.', [
+    Alert.alert('Supprimer cet enregistrement ?', 'L’audio et ses mesures seront effacés de cet appareil.', [
       { text: 'Annuler', style: 'cancel' },
       { text: 'Supprimer', style: 'destructive', onPress: () => void remove() },
     ]);
   }
 
-  return <>
-    <View style={[styles.capture, { borderColor: colors.line, backgroundColor: colors.panel }]}>
-      <View style={styles.status}>
-        <Text style={{ color: colors.muted }}>Microphone · {recording ? 'Actif' : permissionLabels[permission]}</Text>
-        <Text style={{ color: recording ? colors.danger : colors.muted }}>
-          Enregistrement · {summary ? 'Terminé' : phaseLabels[status.phase]}
-        </Text>
+  if (result) {
+    const stats = [
+      { value: timecode(result.duration), label: 'de nuit' },
+      { value: result.snoringCount ?? '—', label: 'ronflements' },
+      { value: result.eventCounts?.speech ?? '—', label: 'paroles' },
+    ];
+    return <Screen onBack={back} scrollFooter footer={<>
+      <Action label="Noter ma nuit" disabled={!consent.nights} onPress={() => router.push({
+        pathname: '/rate-night', params: { sessionId: result.id },
+      })} />
+      <Action label="Supprimer cet enregistrement" variant="text" disabled={busy} onPress={confirmRemoval} />
+    </>}>
+      <Heading kicker={kicker} title="Ta nuit en sons" description={`${recordingDate(result)} · ${recordingHours(result)}`} />
+      <View style={[layout.row, styles.stats]}>
+        {stats.map(({ value, label }) => <Panel key={label} style={styles.stat}>
+          <Copy variant="card">{value}</Copy>
+          <Copy variant="caption" tone="muted">{label}</Copy>
+        </Panel>)}
       </View>
-      <Text accessibilityLabel={`Durée ${timecode(duration)}`} style={[styles.clock, { color: colors.text }]}>
-        {timecode(duration)}
-      </Text>
-      {!summary && <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ disabled: busy || waiting }}
-        disabled={busy || waiting}
-        onPress={() => void toggleCapture()}
-        style={[styles.record, {
-          backgroundColor: recording ? colors.danger : colors.accent,
-          opacity: busy || waiting ? 0.53 : 1,
-        }]}>
-        <View style={[styles.recordSymbol, {
-          borderRadius: recording ? 2 : 16,
-          backgroundColor: recording ? colors.panel : colors.onAccent,
-        }]} />
-        <Text style={{ color: recording ? colors.panel : colors.onAccent, fontWeight: '700' }}>
-          {recording ? 'Arrêter' : 'Enregistrer'}
-        </Text>
-      </Pressable>}
-      {permission === 'blocked' && <Control colors={colors} title="Ouvrir les réglages"
-        onPress={() => void Linking.openSettings()} />}
-    </View>
-    {error && <Text accessibilityRole="alert" style={{ color: colors.danger }}>{error}</Text>}
-    {summary && stopLabels[summary.reason] !== '' &&
-      <Text style={{ color: colors.danger }}>{stopLabels[summary.reason]}</Text>}
-    {hasAudio && <Timeline duration={summary.duration} playback={status.playback} colors={colors} busy={busy}
-      onPlay={(start, end) => void play(start, end)} onStop={() => void stopPlayback()} />}
-    {summary && <View style={styles.actions}>
-      <Control colors={colors} title="Exporter JSON" disabled={busy || !hasAudio} onPress={() => void exportSummary()} />
-      <Control colors={colors} title="Supprimer" disabled={busy} onPress={confirmRemoval} />
-    </View>}
-  </>;
+      {!!stopLabels[result.reason] && <Copy variant="caption" tone="danger">{stopLabels[result.reason]}</Copy>}
+      {error && <Copy accessibilityRole="alert" tone="danger">{error}</Copy>}
+      {result.duration > 0 && <Timeline key={result.id} sessionId={result.id} duration={result.duration}
+        playback={status.playback} colors={palette(!light)} busy={busy || status.phase !== 'idle'}
+        onPlay={(start, end) => void play(start, end)} onStop={() => void stopPlayback()} />}
+      <Action label="Exporter les mesures" variant="text" disabled={busy} onPress={() => void exportSummary()} />
+    </Screen>;
+  }
+
+  if (sessionId) return <Screen onBack={back}>
+    <Heading kicker={kicker} title="Ta nuit en sons"
+      description={ready ? 'Enregistrement introuvable.' : 'Chargement de l’enregistrement…'} />
+    {error && <Copy accessibilityRole="alert" tone="danger">{error}</Copy>}
+  </Screen>;
+
+  if (status.phase !== 'idle') {
+    const elapsed = status.live?.duration ?? 0;
+    return <Screen footer={<Action label={status.phase === 'stopping' ? 'Finalisation…' : 'Je me réveille'}
+      disabled={waiting || busy} onPress={() => {
+        if (previousId === undefined) setPreviousId(summary?.id ?? null);
+        void toggleCapture();
+      }} />}>
+      <Heading kicker="ENREGISTREMENT EN COURS" title="Bonne nuit."
+        description="Tu peux laisser l’écran se mettre en veille." centered />
+      <View style={[layout.center, styles.active]}>
+        <View style={[layout.center, styles.recording, { backgroundColor: colors.pink }]}><Art name="micro" /></View>
+        <Copy variant="timer">{timecode(elapsed)}</Copy>
+        {startedAt !== null && <Copy tone="muted">
+          Commencé à {clock.format(startedAt)}
+        </Copy>}
+      </View>
+      {error && <Copy accessibilityRole="alert" tone="danger">{error}</Copy>}
+    </Screen>;
+  }
+
+  const description = 'Pose ton téléphone près du lit, branché si possible. Goododo repère les ronflements, les paroles et les bruits.';
+  const rows: { icon: ArtName; label: string }[] = [
+    { icon: 'micro', label: permission === 'granted' ? 'Micro autorisé' : 'Accès au micro requis' },
+    { icon: 'noise', label: 'Ronflements, paroles et bruits repérés' },
+    { icon: 'lock', label: 'L’audio reste sur ton téléphone' },
+  ];
+
+  return <Screen onBack={back} footer={<>
+    <Action label="Lancer l’enregistrement" disabled={waiting || busy || !consent.nights || permission === 'blocked'}
+      onPress={() => {
+        setPreviousId(summary?.id ?? null);
+        void toggleCapture();
+      }} />
+    <Action label="Plus tard" variant="text" onPress={back} />
+  </>}>
+    <Heading kicker={kicker} title="On écoute ta nuit ?" description={description} />
+    <Panel>{rows.map(({ icon, label }) => <View key={icon} style={layout.row}>
+      <Art name={icon} tintColor={colors.text} />
+      <Copy style={layout.grow}>{label}</Copy>
+    </View>)}</Panel>
+    <Copy variant="caption" tone="muted">Astuce : écran vers le bas, à un mètre de ta tête environ.</Copy>
+    {!consent.nights && <Action label="Gérer mes données" variant="text" onPress={() => router.push('/data-settings')} />}
+    {permission === 'blocked' && <Action label="Ouvrir les réglages" variant="secondary" onPress={() => void Linking.openSettings()} />}
+    {permission === 'denied' && <Copy tone="muted">Autorise le micro pour démarrer l’enregistrement.</Copy>}
+    {error && <Copy accessibilityRole="alert" tone="danger">{error}</Copy>}
+  </Screen>;
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1 },
-  content: { paddingHorizontal: 18, paddingBottom: 34, gap: 12, width: '100%', maxWidth: 760, alignSelf: 'center' },
-  navigation: { flexDirection: 'row', alignItems: 'center', minHeight: 40 },
-  back: { fontWeight: '600', paddingVertical: 8 },
-  title: { fontSize: 28, fontWeight: '700' },
-  capture: { padding: 14, gap: 9, borderWidth: 1, borderRadius: 12 },
-  status: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, justifyContent: 'space-between' },
-  clock: { fontSize: 39, fontWeight: '600', textAlign: 'center', fontVariant: ['tabular-nums'] },
-  record: { alignSelf: 'center', alignItems: 'center', justifyContent: 'center', width: 136,
-    minHeight: 88, borderRadius: 18, gap: 6, marginBottom: 7 },
-  recordSymbol: { width: 19, height: 19 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  stats: { gap: spacing.sm, alignItems: 'stretch' },
+  stat: { flex: 1, padding: 10, gap: 2, borderRadius: radius.md },
+  active: { marginTop: 98, gap: spacing.lg },
+  recording: { height: 120, width: 120, borderRadius: radius.pill },
 });

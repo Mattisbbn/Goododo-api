@@ -1,9 +1,28 @@
+import { darkTheme, lightTheme } from '@/features/design/theme';
+
+import type { Rating, SessionSummary } from './acoustics-native';
+
+export const ratingLevels: readonly Rating[] = [1, 2, 3, 4, 5];
+export const qualityLabels = ['Très mauvaise', 'Mauvaise', 'Moyenne', 'Bonne', 'Excellente'];
+export const moodIcons = ['😞', '🙁', '😐', '🙂', '😄'];
+export const moodLabels = ['Très triste', 'Triste', 'Neutre', 'De bonne humeur', 'Très joyeux'];
+export const energyLabels = ['Épuisé', 'Fatigué', 'Énergie moyenne', 'En forme', 'Plein d’énergie'];
+
+const nightDate = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+const nightTime = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+export function recordingDate(night: SessionSummary) {
+  return nightDate.format(night.startedAt);
+}
+
+export function recordingHours(night: SessionSummary) {
+  return `Début ${nightTime.format(night.startedAt)} · Fin ${nightTime.format(night.endedAt)}${night.estimatedTimes ? ' (estimés)' : ''}`;
+}
+
 export function palette(dark: boolean) {
-  return dark
-    ? { page: '#111519', panel: '#1b2328', text: '#eef3f1', muted: '#aebdc1', line: '#36464c',
-        accent: '#80ddbf', onAccent: '#152720', danger: '#ffb2a5', chart: '#10191d' }
-    : { page: '#f5f7f6', panel: '#ffffff', text: '#172523', muted: '#4d6265', line: '#cdd9d7',
-        accent: '#176451', onAccent: '#ffffff', danger: '#9e352b', chart: '#e7eeed' };
+  const colors = dark ? darkTheme : lightTheme;
+  return { page: colors.background, panel: colors.surface, text: colors.text, muted: colors.muted,
+    line: colors.line, accent: colors.lime, onAccent: colors.onLime, danger: colors.danger, chart: colors.raised };
 }
 
 export type Palette = ReturnType<typeof palette>;
@@ -16,3 +35,4 @@ export function timecode(seconds: number, precision = false) {
   const fraction = Math.floor(total % 1000 / 10).toString().padStart(2, '0');
   return `${hours}:${minutes}:${secs}${precision ? `.${fraction}` : ''}`;
 }
+

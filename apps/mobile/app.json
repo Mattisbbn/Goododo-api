@@ -8,7 +8,7 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "infoPlist": {
-        "NSMicrophoneUsageDescription": "Goododo utilise le microphone pour la page de test acoustique du sommeil.",
+        "NSMicrophoneUsageDescription": "Goododo utilise le microphone pour analyser les sons enregistrés pendant la nuit.",
         "UIBackgroundModes": ["audio"]
       }
     },
@@ -23,7 +23,10 @@
       "expo-router",
       "expo-secure-store",
       "expo-web-browser",
-      "./plugins/with-android-architecture"
+      "./plugins/with-android-architecture",
+      "expo-image",
+      "expo-font",
+      "expo-sqlite"
     ],
     "experiments": {
       "typedRoutes": true,

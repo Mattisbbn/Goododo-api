@@ -4,24 +4,14 @@ Application Expo pour Android, iOS et le web. La page d’accueil se trouve dans
 
 ## Démarrage
 
-Dans PowerShell, depuis `apps/mobile`, copier le fichier d’exemple et adapter `EXPO_PUBLIC_API_URL` dans `.env.local`.
+Dans PowerShell, depuis `apps/mobile`, installer les dépendances puis lancer l’aperçu web.
 
 ```powershell
-if (-not (Test-Path .env.local)) { Copy-Item .env.example .env.local }
 npm.cmd ci
-npm.cmd start
+npm.cmd run web
 ```
 
-| Appareil | `EXPO_PUBLIC_API_URL` |
-| --- | --- |
-| Navigateur sur le PC | `http://localhost:8000` |
-| Émulateur Android Studio | `http://10.0.2.2:8000` |
-| Téléphone sur le même Wi-Fi | `http://<IPv4-du-PC>:8000` |
-| Production | `https://api.example.com` |
-
-Démarrer l’API selon le [README racine](../../README.md), puis scanner le QR code avec Expo Go ou lancer `npm.cmd run web` pour ouvrir l’application dans le navigateur. L’accueil affiche « API connectée » après une réponse valide de `/api/health`. Après un changement d’URL, recharger complètement l’application.
-
-Si Expo Web utilise un autre port que `8081`, ajouter son origine dans `CORS_ALLOWED_ORIGINS` dans `apps/api/.env`.
+Ouvrir l’URL affichée par Expo. Choisir **C’est parti**, répondre au questionnaire, puis choisir **Continuer sans compte**. Le profil, les préférences et le journal utilisent le stockage local. Arrêter Metro avec `Ctrl+C`.
 
 ## Test acoustique du sommeil
 
@@ -32,9 +22,11 @@ npm.cmd run build:dev
 npm.cmd run serve:apk
 ```
 
-Sur le téléphone, ouvrir `http://<IPv4-du-PC>:8765/app-debug.apk`. Arrêter le serveur Python avec `Ctrl+C` après le téléchargement. L’APK de développement utilise Metro, à démarrer avec `npm.cmd start` dans un autre terminal.
+Sur le téléphone connecté au même réseau, scanner le QR code affiché dans le terminal. La commande affiche aussi le lien direct et sert le dernier APK compilé. Pour choisir une autre adresse locale, définir `$env:APK_HOST` avant de lancer la commande. Arrêter le serveur Python avec `Ctrl+C` après le téléchargement. L’APK de développement utilise Metro, à démarrer avec `npm.cmd start` dans un autre terminal.
 
-Reconstruire le dev build après l’ajout du module natif, puis ouvrir **Test acoustique du sommeil** depuis l’accueil de développement. Un dev build déjà connecté à Metro peut ouvrir directement `goododo://sleep-acoustics`, y compris avant l’onboarding. Cette page fonctionne hors ligne avec le bundle chargé.
+Si le partage de connexion empêche le téléphone de joindre le PC, installer `cloudflared` et lancer `npm.cmd run serve:apk:public`. Cette commande affiche un QR code avec un lien HTTPS temporaire. Toute personne ayant le lien peut télécharger l’APK pendant que la commande tourne. `Ctrl+C` ferme le tunnel.
+
+Reconstruire le build natif, terminer le questionnaire, puis ouvrir **Écouter ma nuit** depuis l’accueil. Un dev build déjà connecté à Metro peut ensuite ouvrir directement `goododo://sleep-acoustics`. La capture, l’évaluation et l’historique fonctionnent hors ligne avec le bundle chargé.
 
 ```powershell
 cd C:\dev\goododo\apps\mobile
@@ -48,7 +40,7 @@ Si Ninja remonte `Filename longer than 260 characters` sous Windows, le build v�
 
 1. Enregistrer quelques sons, verrouiller l’appareil, attendre, puis revenir à la page et arrêter.
 2. Dans **Moments sonores**, toucher une icône ou utiliser les flèches pour sélectionner un moment, puis toucher **Écouter l’extrait**. Pendant la lecture, les flèches lancent directement le moment sélectionné. Les ronflements séparés de 5 secondes ou moins partagent un extrait.
-3. Exporter le JSON, puis supprimer la session pour recommencer. Le stockage temporaire représente environ 115 Mo de WAV par heure, plus l’index des mesures. Une session est limitée à 24 heures. Le système peut évincer le cache. Une interruption système clôt la capture sans la relancer automatiquement.
+3. Évaluer la nuit si souhaité. Ouvrir **Journal › Historique des enregistrements** pour retrouver la timeline, réécouter, modifier l’évaluation, exporter les mesures ou supprimer une capture. Le WAV occupe environ 115 Mo par heure, auxquels s’ajoute l’index des mesures. Une session est limitée à 24 heures. Une interruption système clôt la capture sans la relancer automatiquement.
 
 ### Où modifier la fonctionnalité
 
@@ -84,7 +76,7 @@ Le module Expo local écrit le WAV PCM mono 16 bits à 16 kHz. Le service microp
 
 Les dBFS mesurent le niveau numérique et dépendent du microphone et de sa configuration. Le silence relatif est défini par un seuil de débogage de −55 dBFS RMS. La durée analysable écarte les fenêtres avec au moins un échantillon à pleine échelle. Les moyennes RMS sur la session incluent toutes les fenêtres capturées. La qualité respiratoire demande une méthode de mesure validée.
 
-Le module `expo-audio` du SDK 58 propose aussi un flux PCM et une écriture native. Le module local garde le traitement par fenêtres sur les deux plateformes et évite de transmettre le PCM à JavaScript. Le WAV et les mesures restent dans le cache privé de l’application. [Documentation Expo Audio SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/audio/).
+Le module `expo-audio` du SDK 58 propose aussi un flux PCM et une écriture native. Le module local garde le traitement par fenêtres sur les deux plateformes et évite de transmettre le PCM à JavaScript. Le WAV, les mesures et l’évaluation restent dans le stockage privé de l’application. [Documentation Expo Audio SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/audio/).
 
 ### YAMNet et estimation respiratoire
 
@@ -108,16 +100,7 @@ Le programme natif `modules/sleep-acoustics/tests/analyze-pcm.cpp` lit un fichie
 
 ## Connexion
 
-Ouvrir **Connexion** depuis l’accueil iOS ou Android, puis demander un code par e-mail ou choisir **Continuer avec Google**. À la première connexion, le compte est créé automatiquement. L’accueil affiche ensuite **Déconnexion**, et la session est restaurée depuis SecureStore au démarrage.
-
-Pour tester Google, utiliser un build natif Goododo qui enregistre le lien `goododo://auth`. Sous Windows avec Android Studio et un émulateur configuré, compiler et lancer l’application depuis `apps/mobile`.
-
-```powershell
-npm.cmd ci
-npx.cmd expo run:android
-```
-
-Sur macOS avec Xcode, utiliser `npx expo run:ios`. Renseigner les identifiants natifs du projet au premier build si Expo les demande. Voir la [configuration de Google et de l’e-mail](../../README.md#configuration-des-fournisseurs).
+**J’ai déjà un compte** et **Moi › Connexion** ouvrent les écrans de la maquette. La connexion, la création de compte et les liens par e-mail sont des commandes inactives dans cette version locale.
 
 ## MCP Expo
 

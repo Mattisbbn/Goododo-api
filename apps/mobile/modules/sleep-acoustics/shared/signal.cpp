@@ -23,6 +23,11 @@ using namespace acoustics;
 constexpr int liveSize = 48;
 constexpr uint32_t maxSamples = 24u * 60 * 60 * sampleRate; // Remain within RIFF limits.
 
+int64_t wallTimeMs() {
+  return std::chrono::duration_cast<std::chrono::milliseconds>(
+    std::chrono::system_clock::now().time_since_epoch()).count();
+}
+
 void db(std::ostream &out, double power) {
   if (power > 0) out << 10 * std::log10(power);
   else out << "null";
@@ -187,6 +192,7 @@ struct SleepSignal {
   std::mutex liveMutex;
   int head = 0, historyCount = 0, pendingCount = 0, eventCount = 0;
   uint32_t written = 0, measured = 0, usable = 0, silence = 0, quietStart = 0;
+  int64_t startedAt = wallTimeMs();
   double peak = 0, maxPower = 0, totalEnergy = 0, processingMs = 0;
   bool previousQuiet = false;
 
@@ -228,9 +234,11 @@ struct SleepSignal {
       std::chrono::steady_clock::now() - started).count();
   }
 
-  std::string summary(const char *reason) const {
+  std::string summary(const char *reason, int64_t endedAt) const {
     auto out = json();
     out << "{\"duration\":" << double(measured) / sampleRate
+        << ",\"startedAt\":" << startedAt
+        << ",\"endedAt\":" << endedAt
         << ",\"analyzableDuration\":" << double(usable) / sampleRate
         << ",\"unusablePercent\":" << (measured ? 100.0 * (measured - usable) / measured : 0)
         << ",\"meanDbfs\":";
@@ -281,6 +289,7 @@ SleepSignal *sleep_signal_open_model_file(const char *folder, const char *path) 
 
 int sleep_signal_add(SleepSignal *signal, const int16_t *samples, int count) {
   const int accepted = std::min<uint32_t>(count, maxSamples - signal->written);
+  if (!signal->written && accepted > 0) signal->startedAt = wallTimeMs() - 1000LL * accepted / sampleRate;
   signal->wav.write(reinterpret_cast<const char *>(samples), accepted * sizeof(int16_t));
   if (!signal->wav) return -1;
   signal->written += accepted;
@@ -319,6 +328,7 @@ char *sleep_signal_live(SleepSignal *signal) {
 }
 
 int sleep_signal_finish(SleepSignal *signal, const char *reason) {
+  const auto endedAt = wallTimeMs();
   if (signal->model) signal->model->finish();
   if (signal->pendingCount) signal->measure(signal->pendingCount);
   if (signal->previousQuiet) signal->closeInterval();
@@ -329,7 +339,7 @@ int sleep_signal_finish(SleepSignal *signal, const char *reason) {
   if (!signal->wav || !signal->index || !signal->events) return 0;
   const std::string temporary = signal->folder + "/summary.tmp";
   std::ofstream out(temporary, std::ios::binary);
-  out << signal->summary(reason);
+  out << signal->summary(reason, endedAt);
   out.close();
   return out.good() && std::rename(temporary.c_str(), (signal->folder + "/summary.json").c_str()) == 0;
 }

@@ -8,36 +8,6 @@ function apiUrl(): string {
   return apiUrl;
 }
 
-export async function checkApiHealth(signal: AbortSignal): Promise<void> {
-  const url = apiUrl();
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  const timeout = setTimeout(abort, 8_000);
-  signal.addEventListener('abort', abort);
-  if (signal.aborted) abort();
-
-  try {
-    const response = await fetch(`${url}/api/health`, {
-      headers: { Accept: 'application/json' },
-      signal: controller.signal,
-    });
-
-    if (!response.ok) {
-      throw new ApiError(response.status, `L’API répond avec une erreur HTTP ${response.status}.`);
-    }
-    if ((await response.json().catch(() => null))?.status !== 'ok') {
-      throw new ApiError(response.status, 'Réponse de santé de l’API invalide.');
-    }
-  } catch (error) {
-    if (error instanceof ApiError) throw error;
-    if (controller.signal.aborted) throw new Error('Délai de réponse de l’API dépassé.');
-    throw new Error(`Impossible de joindre l’API à ${url}.`);
-  } finally {
-    clearTimeout(timeout);
-    signal.removeEventListener('abort', abort);
-  }
-}
-
 export class ApiError extends Error {
   constructor(
     public readonly status: number,

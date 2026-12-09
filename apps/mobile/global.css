@@ -1,0 +1,5 @@
+/* Omit Tailwind Preflight to preserve the existing web styles. */
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities) source('./src');
+@import 'uniwind';

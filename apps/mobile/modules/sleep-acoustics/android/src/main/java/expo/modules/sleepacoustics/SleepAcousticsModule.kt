@@ -11,6 +11,7 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
 
 class SleepAcousticsModule : Module() {
+  private val sessions by lazy { SessionFiles(requireNotNull(appContext.reactContext)) }
   private val main = Handler(Looper.getMainLooper())
   private var player: MediaPlayer? = null // Main thread only.
   @Volatile private var playback: Double? = null
@@ -84,10 +85,10 @@ class SleepAcousticsModule : Module() {
 
     AsyncFunction("start") {
       val activity = requireNotNull(appContext.currentActivity) { "Ouvrez la page pour démarrer la capture." }
-      val folder = sessionFolder(activity)
-      check(!File(folder, "summary.json").exists()) { "Supprimez la session précédente avant de recommencer." }
+      check(CaptureState.phase == "idle") { "Une capture est déjà en cours." }
+      releasePlayer()
       playbackError = null
-      CaptureService.start(activity)
+      CaptureService.start(activity, sessions.newCapture())
     }.runOnQueue(expo.modules.kotlin.functions.Queues.MAIN)
 
     AsyncFunction("stop") { CaptureService.requestStop("stopped") }
@@ -103,44 +104,50 @@ class SleepAcousticsModule : Module() {
       }
     }
 
-    AsyncFunction("summary") {
-      SignalBridge.summary(sessionFolder(requireNotNull(appContext.reactContext)).path)
-    }
+    AsyncFunction("summary") { id: String -> sessions.summary(id) }
 
-    AsyncFunction("timeline") {
-      val folder = sessionFolder(requireNotNull(appContext.reactContext))
+    AsyncFunction("history") { sessions.history() }
+
+    AsyncFunction("saveEvaluation") { id: String, payload: String -> sessions.saveEvaluation(id, payload) }
+
+    AsyncFunction("timeline") { id: String ->
+      val folder = sessions.finished(id)
       checkNotNull(SignalBridge.timeline(folder.path)) { "Impossible de lire la timeline de cette session." }
     }
 
-    AsyncFunction("view") { start: Double, end: Double, columns: Int ->
-      SignalBridge.view(sessionFolder(requireNotNull(appContext.reactContext)).path, start, end, columns)
+    AsyncFunction("view") { id: String, start: Double, end: Double, columns: Int ->
+      SignalBridge.view(sessions.finished(id).path, start, end, columns)
     }
 
-    AsyncFunction("inspect") { position: Double ->
-      SignalBridge.inspect(sessionFolder(requireNotNull(appContext.reactContext)).path, position)
+    AsyncFunction("inspect") { id: String, position: Double ->
+      SignalBridge.inspect(sessions.finished(id).path, position)
     }
 
-    AsyncFunction("play") { start: Double, end: Double ->
+    AsyncFunction("play") { id: String, start: Double, end: Double ->
       check(CaptureState.phase == "idle" && start >= 0 && end > start) { "Intervalle de lecture invalide." }
-      play(File(sessionFolder(requireNotNull(appContext.reactContext)), "recording.wav"), start, end)
+      play(File(sessions.finished(id), "recording.wav"), start, end)
     }.runOnQueue(expo.modules.kotlin.functions.Queues.MAIN)
 
     AsyncFunction("stopPlayback") { releasePlayer() }.runOnQueue(expo.modules.kotlin.functions.Queues.MAIN)
 
-    AsyncFunction("remove") {
+    AsyncFunction("remove") { id: String ->
       check(CaptureState.phase == "idle") { "Arrêtez la capture avant de la supprimer." }
       releasePlayer()
-      val folder = sessionFolder(requireNotNull(appContext.reactContext))
-      check(!folder.exists() || folder.deleteRecursively()) { "Impossible de supprimer la session." }
+      sessions.remove(id)
       CaptureState.error = null
       playbackError = null
     }.runOnQueue(expo.modules.kotlin.functions.Queues.MAIN)
 
-    AsyncFunction("prepareExport") {
+    AsyncFunction("prepareExport") { id: String ->
       check(CaptureState.phase == "idle") { "Arrêtez la capture avant l’export." }
-      val folder = sessionFolder(requireNotNull(appContext.reactContext))
+      val folder = sessions.finished(id)
       val path = checkNotNull(SignalBridge.prepareExport(folder.path)) { "Impossible d’écrire le JSON." }
-      Uri.fromFile(File(path)).toString()
+      val source = File(path)
+      val sharingFolder = File(requireNotNull(appContext.reactContext).cacheDir, "sleep-acoustics-exports/$id")
+      check(sharingFolder.mkdirs() || sharingFolder.isDirectory) { "Impossible de préparer le partage." }
+      val shareable = File(sharingFolder, source.name)
+      check(source.renameTo(shareable)) { "Impossible de préparer le partage." }
+      Uri.fromFile(shareable).toString()
     }
 
     OnDestroy {

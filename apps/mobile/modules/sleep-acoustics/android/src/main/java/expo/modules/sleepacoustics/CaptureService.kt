@@ -32,22 +32,22 @@ internal object CaptureState {
   var handle = 0L // Guarded by lock. Only the capture worker closes it.
 }
 
-internal fun sessionFolder(context: Context) = File(context.cacheDir, "sleep-acoustics")
-
 class CaptureService : Service() {
   companion object {
     private const val START = "goododo.acoustics.START"
     private const val STOP = "goododo.acoustics.STOP"
     private const val RATE = 16000
 
-    fun start(context: Context) {
+    fun start(context: Context, folder: File) {
       synchronized(CaptureState.lock) {
         check(CaptureState.phase == "idle") { "Une capture est déjà en cours." }
         CaptureState.error = null
         CaptureState.stopReason = null
         CaptureState.phase = "starting"
         try {
-          ContextCompat.startForegroundService(context, Intent(context, CaptureService::class.java).setAction(START))
+          val intent = Intent(context, CaptureService::class.java).setAction(START)
+            .putExtra("folder", folder.path)
+          ContextCompat.startForegroundService(context, intent)
         } catch (error: Exception) {
           CaptureState.phase = "idle"
           throw error
@@ -77,8 +77,9 @@ class CaptureService : Service() {
     }
     if (intent?.action != START || worker != null) return START_NOT_STICKY
     try {
+      val folder = File(requireNotNull(intent.getStringExtra("folder")))
       ServiceCompat.startForeground(this, 16058, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-      worker = Thread({ capture() }, "Goododo PCM").also { it.start() }
+      worker = Thread({ capture(folder) }, "Goododo PCM").also { it.start() }
     } catch (error: Exception) {
       CaptureState.error = error.localizedMessage ?: "Impossible de démarrer le service microphone."
       CaptureState.phase = "idle"
@@ -115,7 +116,7 @@ class CaptureService : Service() {
   }
 
   @SuppressLint("MissingPermission")
-  private fun capture() {
+  private fun capture(folder: File) {
     var recorder: AudioRecord? = null
     var recordingCallback: AudioManager.AudioRecordingCallback? = null
     var handle = 0L
@@ -135,7 +136,6 @@ class CaptureService : Service() {
       check(audio.state == AudioRecord.STATE_INITIALIZED && audio.sampleRate == RATE) {
         "Le format du microphone est indisponible."
       }
-      val folder = sessionFolder(this)
       check(folder.mkdirs() || folder.isDirectory) { "Le stockage local est indisponible." }
       handle = SignalBridge.open(folder.path, assets)
       check(handle != 0L) { "Impossible d’ouvrir les fichiers de capture." }

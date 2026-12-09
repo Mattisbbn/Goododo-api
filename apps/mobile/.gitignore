@@ -43,3 +43,6 @@ example
 /android
 modules/*/android/.cxx/
 modules/*/android/build/
+# @generated expo skills start
+.agents/skills/expo-sqlite
+# @generated expo skills end

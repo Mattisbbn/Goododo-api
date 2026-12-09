@@ -1,49 +1,47 @@
 import { router } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { useOnboardingColors } from '@/features/onboarding/components/onboarding-button';
-import { OnboardingFooter } from '@/features/onboarding/components/onboarding-layout';
-import { OnboardingSummary } from '@/features/onboarding/components/onboarding-summary';
+import { Action, Copy, Heading, Panel, Screen } from '@/features/design/components';
+import { GoododoTabs } from '@/features/journal/tabs';
 import { useOnboarding } from '@/features/onboarding/onboarding-context';
+import { questions } from '@/features/onboarding/onboarding-data';
+import { getSleeperProfile } from '@/features/onboarding/sleeper-profile';
 
 export default function ProfileRoute() {
-  const { data, reset } = useOnboarding();
-  const { foreground, background } = useOnboardingColors();
-  const [confirming, setConfirming] = useState(false);
+  const { data, reset, busy } = useOnboarding();
+  const [confirm, setConfirm] = useState(false);
+  const [error, setError] = useState(false);
+  const sleeper = getSleeperProfile(data);
 
-  return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: background }}>
-      <StatusBar style="auto" />
-      <View style={styles.frame}>
-        <ScrollView contentContainerStyle={styles.content}>
-          <Text accessibilityRole="header" style={[styles.title, { color: foreground }]}>Mon profil</Text>
-          {confirming ? (
-            <Text accessibilityRole="alert" style={{ color: foreground }}>
-              Toutes vos réponses d’onboarding seront effacées et vous reviendrez à l’écran de bienvenue.
-            </Text>
-          ) : <OnboardingSummary data={data} />}
-        </ScrollView>
-        {confirming ? (
-          <OnboardingFooter
-            primary={{ label: 'Tout effacer', onPress: reset }}
-            secondary={{ label: 'Annuler', onPress: () => setConfirming(false) }}
-          />
-        ) : (
-          <OnboardingFooter
-            primary={{ label: 'Supprimer mes réponses', onPress: () => setConfirming(true) }}
-            onBack={() => router.dismissTo('/')}
-          />
-        )}
-      </View>
-    </SafeAreaView>
-  );
+  async function resetProfile() {
+    try {
+      await reset();
+    } catch {
+      setError(true);
+    }
+  }
+
+  return <Screen tabs={<GoododoTabs current="Moi" />}>
+    <Heading kicker="GOODODO" title="Moi" />
+    <Panel>
+      <Copy variant="card">Mon profil</Copy>
+      <Copy variant="label">{sleeper.title}</Copy>
+      <Copy tone="muted">{sleeper.description}</Copy>
+      <Copy tone="muted">{[data.age, data.gender].filter(Boolean).join(' · ')}</Copy>
+      {questions.map(question => {
+        const answers = data.answers[question.id];
+        if (!answers?.length) return null;
+        return <Copy key={question.id} tone="muted">{answers.join(' · ')}</Copy>;
+      })}
+    </Panel>
+    <Action label="Mes données" variant="secondary" onPress={() => router.push('/data-settings')} />
+    <Action label="Connexion" variant="secondary" onPress={() => router.push('/auth')} />
+    {confirm ? <Panel>
+      <Copy variant="card">Réinitialiser ton profil ?</Copy>
+      <Copy tone="muted">Tes réponses et tes préférences seront effacées.</Copy>
+      <Action label="Réinitialiser" disabled={busy} onPress={() => void resetProfile()} />
+      <Action label="Annuler" variant="text" onPress={() => setConfirm(false)} />
+      {error && <Copy accessibilityRole="alert" tone="danger">Impossible de réinitialiser ton profil.</Copy>}
+    </Panel> : <Action label="Réinitialiser mon profil" variant="text" onPress={() => setConfirm(true)} />}
+  </Screen>;
 }
-
-const styles = StyleSheet.create({
-  frame: { flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  content: { padding: 24, gap: 20 },
-  title: { fontSize: 24, fontWeight: '600' },
-});

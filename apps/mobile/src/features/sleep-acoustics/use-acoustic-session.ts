@@ -3,7 +3,7 @@ import { isAvailableAsync, shareAsync } from 'expo-sharing';
 import { useCallback, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
-import { recorder, sessionPlayback, sessionStore, type MicrophonePermission, type SessionSummary } from './acoustics-native';
+import { recorder, sessionPlayback, sessionStore, type MicrophonePermission, type NightEvaluation, type SessionSummary } from './acoustics-native';
 
 const initialStatus: Awaited<ReturnType<typeof recorder.status>> = { phase: 'idle', live: null };
 
@@ -11,10 +11,11 @@ export function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : 'Une erreur est survenue.';
 }
 
-export function useAcousticSession() {
+export function useAcousticSession(sessionId?: string) {
   const [status, setStatus] = useState(initialStatus);
   const [summary, setSummary] = useState<SessionSummary | null>(null);
   const [permission, setPermission] = useState<MicrophonePermission>('unknown');
+  const [startedAt, setStartedAt] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
@@ -39,12 +40,18 @@ export function useAcousticSession() {
       try {
         const next = await recorder.status();
         if (disposed || !active) return;
-        if (next.phase === 'idle' && (readStored || lastPhase !== 'idle')) {
-          const stored = await sessionStore.summary();
+        if ((sessionId || next.phase === 'idle') && (readStored || next.phase === 'idle' && lastPhase !== 'idle')) {
+          const stored = sessionId ? await sessionStore.summary(sessionId) : (await sessionStore.history())[0] ?? null;
           if (disposed || !active) return;
           setSummary(stored);
         }
         lastPhase = next.phase;
+        if (next.live) {
+          const estimatedStart = Date.now() - next.live.duration * 1000;
+          setStartedAt(current => current ?? estimatedStart);
+        } else if (next.phase === 'idle') {
+          setStartedAt(null);
+        }
         setStatus(previous => (
           previous.phase === next.phase && previous.error === next.error &&
           previous.playback === next.playback && !previous.live && !next.live ? previous : next
@@ -65,6 +72,7 @@ export function useAcousticSession() {
     }
 
     function checkPermission() {
+      if (sessionId) return;
       void recorder.permission().then(
         value => { if (!disposed) setPermission(value); },
         failure => { if (!disposed) setError(errorMessage(failure)); },
@@ -94,7 +102,7 @@ export function useAcousticSession() {
       refresh.current = () => {};
       void sessionPlayback.stop().catch(() => {});
     };
-  }, []));
+  }, [sessionId]));
 
   async function run(operation: () => Promise<void>) {
     if (activeOperation.current) return;
@@ -113,33 +121,42 @@ export function useAcousticSession() {
   }
 
   return {
-    status, summary, permission, error: error ?? status.error, busy, ready,
+    status, summary, permission, startedAt, error: error ?? status.error, busy, ready,
     toggleCapture: () => run(async () => {
       if (status.phase === 'recording') {
         await recorder.stop();
         setStatus(previous => ({ ...previous, phase: 'stopping' }));
         return;
       }
-      if (status.phase !== 'idle' || summary) return;
+      if (status.phase !== 'idle' || sessionId) return;
       const current = await recorder.requestPermission();
       setPermission(current);
       if (current === 'granted') {
         await recorder.start();
+        setSummary(null);
         setStatus(previous => ({ ...previous, phase: 'starting' }));
       }
     }),
-    play: (start: number, end: number) => run(() => sessionPlayback.play(start, end)),
+    play: (start: number, end: number) => run(async () => {
+      if (summary) await sessionPlayback.play(summary.id, start, end);
+    }),
     stopPlayback: () => run(sessionPlayback.stop),
+    saveEvaluation: async (evaluation: NightEvaluation) => {
+      if (!summary) throw new Error('Enregistrement introuvable.');
+      await sessionStore.saveEvaluation(summary.id, evaluation);
+      setSummary(previous => previous?.id === summary.id ? { ...previous, evaluation } : previous);
+    },
     exportSummary: () => run(async () => {
+      if (!summary) return;
       if (!await isAvailableAsync()) throw new Error('Le partage de fichiers est indisponible sur cet appareil.');
-      await shareAsync(await sessionStore.prepareExport(), {
+      await shareAsync(await sessionStore.prepareExport(summary.id), {
         mimeType: 'application/json',
         UTI: 'public.json',
         dialogTitle: 'Exporter les mesures',
       });
     }),
     remove: () => run(async () => {
-      await sessionStore.remove();
+      if (summary) await sessionStore.remove(summary.id);
       setSummary(null);
     }),
   };

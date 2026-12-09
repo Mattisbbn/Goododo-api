@@ -4,13 +4,9 @@ import UIKit
 
 public final class SleepAcousticsModule: Module {
   private let capture = MicrophoneCapture()
+  private let sessions = SessionFiles()
   private var player: AVAudioPlayer?
   private var playbackTimer: Timer?
-
-  private var folder: URL {
-    FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-      .appendingPathComponent("sleep-acoustics", isDirectory: true)
-  }
 
   public func definition() -> ModuleDefinition {
     Name("SleepAcoustics")
@@ -34,10 +30,11 @@ public final class SleepAcousticsModule: Module {
       guard AVAudioSession.sharedInstance().recordPermission == .granted else {
         throw acousticsError("Autorisation microphone requise.")
       }
-      guard !FileManager.default.fileExists(atPath: self.folder.appendingPathComponent("summary.json").path) else {
-        throw acousticsError("Supprimez la session précédente avant de recommencer.")
+      guard self.capture.phase == "idle" else {
+        throw acousticsError("Une capture est déjà en cours.")
       }
-      try self.capture.start(folder: self.folder)
+      self.stopPlayback()
+      try self.capture.start(folder: self.sessions.newCapture())
     }.runOnQueue(.main)
 
     AsyncFunction("stop") { self.capture.stop() }.runOnQueue(.main)
@@ -51,40 +48,45 @@ public final class SleepAcousticsModule: Module {
       ]
     }.runOnQueue(.main)
 
-    AsyncFunction("summary") { transferString(sleep_signal_summary(self.folder.path)) }
+    AsyncFunction("summary") { (id: String) in try self.sessions.summary(id) }
 
-    AsyncFunction("timeline") {
-      guard let data = sleep_signal_timeline(self.folder.path) else {
+    AsyncFunction("history") { try self.sessions.history() }
+
+    AsyncFunction("saveEvaluation") { (id: String, payload: String) in
+      try self.sessions.saveEvaluation(id, payload: payload)
+    }
+
+    AsyncFunction("timeline") { (id: String) in
+      let folder = try self.sessions.finished(id)
+      guard let data = sleep_signal_timeline(folder.path) else {
         throw acousticsError("Impossible de lire la timeline de cette session.")
       }
       return transferString(data)
     }
 
-    AsyncFunction("view") { (start: Double, end: Double, columns: Int) in
-      transferString(sleep_signal_view(self.folder.path, start, end, Int32(clamping: columns)))
+    AsyncFunction("view") { (id: String, start: Double, end: Double, columns: Int) in
+      transferString(sleep_signal_view(try self.sessions.finished(id).path, start, end, Int32(clamping: columns)))
     }
 
-    AsyncFunction("inspect") { (position: Double) in
-      transferString(sleep_signal_inspect(self.folder.path, position))
+    AsyncFunction("inspect") { (id: String, position: Double) in
+      transferString(sleep_signal_inspect(try self.sessions.finished(id).path, position))
     }
 
-    AsyncFunction("play") { (start: Double, end: Double) in
-      try self.play(start: start, end: end)
+    AsyncFunction("play") { (id: String, start: Double, end: Double) in
+      try self.play(folder: self.sessions.finished(id), start: start, end: end)
     }.runOnQueue(.main)
 
     AsyncFunction("stopPlayback") { self.stopPlayback() }.runOnQueue(.main)
 
-    AsyncFunction("remove") {
+    AsyncFunction("remove") { (id: String) in
       guard self.capture.phase == "idle" else { throw acousticsError("Arrêtez la capture avant de la supprimer.") }
       self.stopPlayback()
-      if FileManager.default.fileExists(atPath: self.folder.path) {
-        try FileManager.default.removeItem(at: self.folder)
-      }
+      try self.sessions.remove(id)
       self.capture.resetError()
     }.runOnQueue(.main)
 
-    AsyncFunction("prepareExport") {
-      guard let path = sleep_signal_prepare_export(self.folder.path) else {
+    AsyncFunction("prepareExport") { (id: String) in
+      guard let path = sleep_signal_prepare_export(try self.sessions.finished(id).path) else {
         throw acousticsError("Impossible d’écrire le JSON.")
       }
       return URL(fileURLWithPath: transferString(path)).absoluteString
@@ -99,7 +101,7 @@ public final class SleepAcousticsModule: Module {
     }
   }
 
-  private func play(start: Double, end: Double) throws {
+  private func play(folder: URL, start: Double, end: Double) throws {
     guard capture.phase == "idle", start >= 0, end > start else {
       throw acousticsError("Intervalle de lecture invalide.")
     }
