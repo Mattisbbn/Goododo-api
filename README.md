@@ -1,4 +1,4 @@
-# Sleep App
+# Goododo API
 
 Le backend Laravel 13 tourne dans Docker avec PHP 8.5, Composer 2 et PostgreSQL 18. Exécuter les commandes depuis la racine du projet. En développement, démarrer Docker Desktop en mode conteneurs Linux avec le moteur WSL2. Le frontend Expo se lance séparément.
 
@@ -49,7 +49,7 @@ Les modifications de `apps/api` sont visibles immédiatement. Composer écrit da
 | `GET /api/health` | `{"status":"ok"}` |
 | `GET /api/sleep-sessions` | Une session de sommeil fictive dans `data` |
 
-Ces routes sont publiques et fonctionnent sans accès à PostgreSQL. Pour tester la connexion depuis Expo, suivre le [guide de démarrage mobile](apps/mobile/README.md).
+Ces routes sont publiques et fonctionnent sans accès à PostgreSQL. Pour tester la connexion depuis Expo, suivre le [guide de démarrage de Goododo App](https://github.com/Mattisbbn/Goododo-app).
 
 ## Authentification Goododo
 

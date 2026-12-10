@@ -1,5 +1,0 @@
-{
-  "platforms": ["android", "ios"],
-  "android": { "modules": ["expo.modules.sleepacoustics.SleepAcousticsModule"] },
-  "apple": { "modules": ["SleepAcousticsModule"], "podspecPath": "SleepAcoustics.podspec" }
-}
