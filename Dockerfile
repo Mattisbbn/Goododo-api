@@ -47,4 +47,6 @@ RUN --mount=type=bind,from=composer:2,source=/usr/bin/composer,target=/usr/local
     && chown -R www-data:www-data bootstrap/cache storage
 
 USER www-data
+COPY --chmod=755 docker/php/start-production.sh /usr/local/bin/start-production
+ENTRYPOINT ["start-production"]
 CMD ["php-fpm"]

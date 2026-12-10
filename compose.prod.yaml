@@ -10,7 +10,7 @@ services:
       - "8080"
     depends_on:
       api:
-        condition: service_started
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/up"]
       interval: 15s
@@ -19,16 +19,20 @@ services:
       start_period: 15s
 
   api:
-    build:
+    build: &laravel-build
       context: .
       target: prod
     restart: unless-stopped
-    environment:
+    environment: &laravel-environment
+      APP_NAME: Goododo
       APP_ENV: production
       APP_DEBUG: "false"
+      APP_LOCALE: fr
+      APP_FALLBACK_LOCALE: fr
       APP_KEY: ${APP_KEY:?}
       APP_URL: ${APP_URL:?}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+      TRUST_COOLIFY_PROXY: "true"
       LOG_CHANNEL: stderr
       LOG_LEVEL: info
       DB_CONNECTION: pgsql
@@ -52,6 +56,22 @@ services:
       MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Goododo}
     depends_on:
       db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@fsockopen('127.0.0.1', 9000) ? 0 : 1);"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  scheduler:
+    build: *laravel-build
+    restart: unless-stopped
+    init: true
+    environment: *laravel-environment
+    command: ["php", "artisan", "schedule:work"]
+    depends_on:
+      api:
         condition: service_healthy
 
   db:

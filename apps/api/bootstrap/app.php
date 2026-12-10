@@ -21,6 +21,10 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        if (env('TRUST_COOLIFY_PROXY', false)) {
+            $middleware->trustProxies(at: '*', headers: Request::HEADER_X_FORWARDED_FOR);
+        }
+
         $middleware->redirectGuestsTo(fn () => null);
         $middleware->preventRequestsDuringMaintenance(except: ['up']);
     })

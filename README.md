@@ -76,7 +76,7 @@ docker compose exec api php artisan migrate
 docker compose exec api php artisan test
 ```
 
-Le planificateur Laravel purge les tentatives de connexion expirées. Sur l’hébergeur, exécuter `php artisan schedule:run` chaque minute, ou lancer un processus `php artisan schedule:work`.
+Le service de production `scheduler` exécute le planificateur Laravel, qui purge toutes les heures les tentatives de connexion expirées.
 
 ### Configuration des fournisseurs
 
@@ -88,11 +88,11 @@ Les variables sont décrites dans [apps/api/.env.example](apps/api/.env.example)
 ## Production sur Coolify
 
 - Créer une application **Docker Compose** depuis le dépôt, avec la racine comme répertoire de base et `compose.prod.yaml` comme fichier Compose.
-- Associer le domaine HTTPS au service `web`, sur le port interne `8080`. Par exemple, dans Coolify, saisir `https://api.example.com:8080`. L'URL utilisée par Laravel et les clients est `https://api.example.com`.
+- Associer le domaine HTTPS au service `web`, sur le port interne `8080`. Pour Goododo, saisir `https://api.goododo.mattisbabin.fr:8080` dans Coolify. L’URL publique est `https://api.goododo.mattisbabin.fr`. Garder le port interne derrière le proxy Coolify pour que Laravel utilise l’adresse du client transmise par le proxy pour limiter les tentatives de connexion.
 - Définir les variables d'exécution `APP_URL`, `APP_KEY` et `DB_PASSWORD` dans Coolify. Générer une clé de production distincte avec `docker compose exec api php artisan key:generate --show` depuis la pile de développement et la conserver entre les déploiements. Les valeurs par défaut de `DB_DATABASE` et `DB_USERNAME` sont `laravel`.
-- Après le démarrage de la pile, exécuter `php artisan migrate --force` dans le terminal Coolify du service `api`, puis contrôler `php artisan migrate:status`. Relancer la migration lors des versions qui changent le schéma.
-
-- Après déploiement, ouvrir `https://api.example.com/api/health` et utiliser `https://api.example.com` pour `EXPO_PUBLIC_API_URL` dans Expo.
+- Pour la connexion par code e-mail, définir `MAIL_MAILER=smtp` et renseigner les paramètres SMTP de la section précédente. Pour un déploiement sans OAuth, laisser les variables `GOOGLE_*` vides. Si Google est activé plus tard, déclarer `https://api.goododo.mattisbabin.fr/api/auth/google/callback` dans le client Google de type **Application Web** et utiliser cette même valeur dans `GOOGLE_REDIRECT_URI`.
+- Au démarrage, `api` attend PostgreSQL, met la configuration Laravel en cache et applique les migrations avant de lancer PHP-FPM. Vérifier `php artisan migrate:status` dans le terminal du service `api`.
+- Après déploiement, ouvrir `https://api.goododo.mattisbabin.fr/api/health`. Définir `EXPO_PUBLIC_API_URL=https://api.goododo.mattisbabin.fr` dans l’environnement de build Expo.
 - Pour un futur front Nuxt ou Next qui appelle l’API depuis le navigateur, renseigner `CORS_ALLOWED_ORIGINS` dans Coolify avec ses origines HTTPS exactes, séparées par des virgules. Exemple `https://app.example.com,https://preview.example.com`. Laisser la variable vide pour Expo natif seul. En local, les origines `http://localhost:8081` et `http://127.0.0.1:8081` sont autorisées.
 
 Nginx sert `public/` et transmet les requêtes à PHP-FPM. Les deux images embarquent leurs fichiers. PostgreSQL est accessible sur le réseau Compose et stocke ses données dans un volume nommé.
