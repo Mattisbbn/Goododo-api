@@ -51,8 +51,13 @@ class AuthenticationTest extends TestCase
     public function test_email_code_reuses_an_existing_account_and_limits_resends(): void
     {
         $user = User::factory()->create(['email' => 'Camille@example.test']);
-        [$attempt, $code] = $this->sendCode('camille@example.test');
+        [$attempt, $code] = $this->sendCode('camille@example.test', sends: 11);
+        for ($request = 1; $request < 10; $request++) {
+            $this->postJson('/api/auth/email/start', ['email' => 'CAMILLE@example.test'])->assertAccepted();
+        }
         $this->postJson('/api/auth/email/start', ['email' => 'CAMILLE@example.test'])->assertTooManyRequests();
+        $this->travel(1)->minute();
+        $this->postJson('/api/auth/email/start', ['email' => 'CAMILLE@example.test'])->assertAccepted();
         $this->postJson('/api/auth/email/verify', compact('attempt', 'code'))
             ->assertOk()->assertJsonPath('user.id', $user->id);
         $this->assertDatabaseCount('users', 1);
@@ -95,11 +100,11 @@ class AuthenticationTest extends TestCase
         $this->getJson('/api/sleep-sessions')->assertOk();
     }
 
-    private function sendCode(string $email): array
+    private function sendCode(string $email, int $sends = 1): array
     {
         config(['mail.default' => 'smtp']);
         $code = null;
-        Mail::shouldReceive('raw')->once()->withArgs(function (string $body, callable $address) use (&$code, $email): bool {
+        Mail::shouldReceive('raw')->times($sends)->withArgs(function (string $body, callable $address) use (&$code, $email): bool {
             preg_match('/[0-9]{8}/', $body, $matches);
             $code = $matches[0];
             $message = new Message(new Email);

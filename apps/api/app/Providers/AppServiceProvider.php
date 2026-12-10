@@ -29,8 +29,7 @@ class AppServiceProvider extends ServiceProvider
 
             return [
                 Limit::perMinute(10)->by('ip:'.$request->ip()),
-                Limit::perMinute(1)->by('resend:'.hash('sha256', $email)),
-                Limit::perHour(5)->by('email:'.hash('sha256', $email)),
+                Limit::perMinute(10)->by('email:'.hash('sha256', $email)),
             ];
         });
         RateLimiter::for('auth-email-verify', fn (Request $request) => Limit::perMinute(30)->by($request->ip()));
